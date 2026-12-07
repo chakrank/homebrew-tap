@@ -9,22 +9,28 @@ Official [Homebrew](https://brew.sh) tap providing pre-compiled binaries, CLI fo
 
 ## Quick Start
 
-Add this tap once to install any package by name:
+Install a **macOS GUI Application (Cask)** (`--cask` is recommended on macOS so `.app` bundles install into `/Applications`):
+
+```bash
+brew install --cask chakrank/tap/<package>
+```
+
+Install a **CLI / Linux / macOS Formula**:
+
+```bash
+brew install chakrank/tap/<package>
+```
+
+Or add the tap once to install any package by short name:
 
 ```bash
 brew tap chakrank/tap
 
-```
+# macOS GUI Application (Cask)
+brew install --cask <package>
 
-Or install any package directly with a single command without tapping first:
-
-```bash
-# Install a CLI / Linux / macOS Formula
-brew install chakrank/tap/<package>
-
-# Install a macOS GUI Application Cask
-brew install --cask chakrank/tap/<package>
-
+# Linux / CLI Formula
+brew install <package>
 ```
 
 ---

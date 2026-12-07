@@ -117,7 +117,7 @@ echo "  macOS Tarball: ${MACOS_TAR_SHA:-[PENDING - NOT YET ATTACHED]}"
 echo "  macOS DMG:     ${MACOS_DMG_SHA:-[PENDING - NOT YET ATTACHED]}"
 
 # 3. Update Formula and Cask Definitions
-if command -v python3 >/dev/null 2>&1; then
+if command -v python3 >/dev/null 2>&1 && python3 -c "import sys" >/dev/null 2>&1; then
     python3 - << EOF
 import re
 
@@ -131,20 +131,32 @@ formula_text = re.sub(r'version "[^"]+"', f'version "${VERSION}"', formula_text,
 # Update macOS SHA-256 only if asset was present
 mac_tar_sha = "${MACOS_TAR_SHA}".strip()
 if len(mac_tar_sha) == 64:
-    def repl_macos(m):
-        return re.sub(r'sha256 "[^"]+"', f'sha256 "{mac_tar_sha}"', m.group(0))
-    formula_text = re.sub(r'on_macos do.*?end', repl_macos, formula_text, flags=re.DOTALL)
-    print("Formula on_macos SHA-256 updated.")
+    formula_text, n_mac = re.subn(
+        r'(url\s+"[^"]*-macOS\.tar\.gz"\s*\n\s*sha256\s+)"[^"]+"',
+        rf'\g<1>"{mac_tar_sha}"',
+        formula_text,
+        count=1,
+    )
+    if n_mac:
+        print("Formula macOS SHA-256 updated.")
+    else:
+        print("Warning: Could not locate macOS SHA-256 line in Formula.")
 else:
-    print("Notice: Formula on_macos SHA-256 left unchanged (macOS tarball not yet uploaded).")
+    print("Notice: Formula macOS SHA-256 left unchanged (macOS tarball not yet uploaded).")
 
 # Update Linux SHA-256
 lin_tar_sha = "${LINUX_TAR_SHA}".strip()
 if len(lin_tar_sha) == 64:
-    def repl_linux(m):
-        return re.sub(r'sha256 "[^"]+"', f'sha256 "{lin_tar_sha}"', m.group(0))
-    formula_text = re.sub(r'on_linux do.*?end', repl_linux, formula_text, flags=re.DOTALL)
-    print("Formula on_linux SHA-256 updated.")
+    formula_text, n_lin = re.subn(
+        r'(url\s+"[^"]*-linux-x86_64\.tar\.gz"\s*\n\s*sha256\s+)"[^"]+"',
+        rf'\g<1>"{lin_tar_sha}"',
+        formula_text,
+        count=1,
+    )
+    if n_lin:
+        print("Formula Linux SHA-256 updated.")
+    else:
+        print("Warning: Could not locate Linux SHA-256 line in Formula.")
 
 with open("${FORMULA_FILE}", "w") as f:
     f.write(formula_text)
@@ -171,14 +183,13 @@ else
     fi
 
     awk -v ver="${VERSION}" -v mac_sha="${MACOS_TAR_SHA}" -v lin_sha="${LINUX_TAR_SHA}" '
-    BEGIN { in_macos=0; in_linux=0; ver_done=0; }
+    BEGIN { prev_url=""; ver_done=0; }
     /version "[^"]+"/ && !ver_done { sub(/version "[^"]+"/, "version \"" ver "\""); ver_done=1; print; next; }
-    /on_macos do/ { in_macos=1; in_linux=0; print; next; }
-    /on_linux do/ { in_linux=1; in_macos=0; print; next; }
-    /end/ && (in_macos || in_linux) { in_macos=0; in_linux=0; print; next; }
-    in_macos && /sha256 "[^"]+"/ { if (length(mac_sha) == 64) sub(/sha256 "[^"]+"/, "sha256 \"" mac_sha "\""); print; next; }
-    in_linux && /sha256 "[^"]+"/ { if (length(lin_sha) == 64) sub(/sha256 "[^"]+"/, "sha256 \"" lin_sha "\""); print; next; }
-    { print }
+    /url ".*-macOS\.tar\.gz"/ { prev_url="macos"; print; next; }
+    /url ".*-linux-x86_64\.tar\.gz"/ { prev_url="linux"; print; next; }
+    prev_url == "macos" && /sha256 "[^"]+"/ { if (length(mac_sha) == 64) sub(/sha256 "[^"]+"/, "sha256 \"" mac_sha "\""); prev_url=""; print; next; }
+    prev_url == "linux" && /sha256 "[^"]+"/ { if (length(lin_sha) == 64) sub(/sha256 "[^"]+"/, "sha256 \"" lin_sha "\""); prev_url=""; print; next; }
+    { prev_url=""; print }
     ' "${FORMULA_FILE}" > "${FORMULA_FILE}.tmp" && mv "${FORMULA_FILE}.tmp" "${FORMULA_FILE}"
 fi
 
